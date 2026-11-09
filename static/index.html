@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="tr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#080b11">
+<title>LinguaLab — Dil Pratiği Stüdyosu</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/styles.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js/+esm",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+    "talkinghead": "https://cdn.jsdelivr.net/gh/met4citizen/TalkingHead@main/modules/talkinghead.mjs"
+  }
+}
+</script>
+</head>
+<body>
+
+<div class="auth-screen" id="authScreen" hidden>
+  <div class="auth-card">
+    <div class="auth-brand">
+      <div class="brand-mark" id="authMark"></div>
+      <div>
+        <div class="brand-name">LinguaLab</div>
+        <div class="brand-sub">Dil pratiği stüdyosu</div>
+      </div>
+    </div>
+
+    <h1 id="authTitle">Tekrar hoş geldin</h1>
+    <p class="auth-sub" id="authSub">Kendi hesabınla giriş yap; geçmişin ve serin sana kalsın.</p>
+
+    <div class="auth-tabs" id="authTabs">
+      <button type="button" data-mode="login" class="active">Giriş yap</button>
+      <button type="button" data-mode="register">Kayıt ol</button>
+    </div>
+
+    <form id="authForm">
+      <label class="field">
+        <span>Kullanıcı adı</span>
+        <input id="authUsername" name="username" autocomplete="username" maxlength="24" required placeholder="ör. ayse">
+      </label>
+      <label class="field">
+        <span>Şifre</span>
+        <input id="authPassword" name="password" type="password" autocomplete="current-password" maxlength="128" required placeholder="en az 4 karakter">
+      </label>
+      <p class="auth-error" id="authError" hidden></p>
+      <button class="btn primary auth-submit" id="authSubmit" type="submit">Giriş yap</button>
+    </form>
+
+    <p class="auth-foot">Aynı ağdaki herkes kendi hesabıyla ayrı ilerleme takip eder.</p>
+  </div>
+</div>
+
+<div class="app" id="app" hidden>
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-mark" id="brandMark"></div>
+      <div>
+        <div class="brand-name">LinguaLab</div>
+        <div class="brand-sub">Dil pratiği stüdyosu</div>
+      </div>
+    </div>
+
+    <div class="nav-label">Çalışma alanı</div>
+    <nav class="nav" id="nav"></nav>
+
+    <div class="sidebar-spacer"></div>
+
+    <div class="user-card" id="userCard" hidden>
+      <div class="user-avatar" id="userAvatar"></div>
+      <div class="user-meta">
+        <b id="userName"></b>
+        <span>Kendi hesabın</span>
+      </div>
+      <button class="icon-btn user-logout" id="logoutBtn" type="button" title="Çıkış yap" aria-label="Çıkış yap"></button>
+    </div>
+
+    <div class="conn-card">
+      <div class="conn-title">Yerel motorlar</div>
+      <div class="conn-row"><span class="dot" id="dotOllama"></span><span>Ollama</span><b id="ollamaState">kontrol…</b></div>
+      <div class="conn-row"><span class="dot" id="dotVS"></span><span>VoiceStudio</span><b id="vsState">kontrol…</b></div>
+    </div>
+
+    <div class="sidebar-foot">
+      <button class="theme-toggle" id="themeToggle" type="button"></button>
+    </div>
+  </aside>
+
+  <div class="scrim" id="scrim"></div>
+
+  <main class="main" id="main">
+    <div class="mobile-bar">
+      <div class="brand">
+        <div class="brand-mark" id="brandMarkMobile"></div>
+        <div>
+          <div class="brand-name">LinguaLab</div>
+          <div class="brand-sub">Dil pratiği stüdyosu</div>
+        </div>
+      </div>
+      <button class="icon-btn" id="menuBtn" type="button" aria-label="Menü"></button>
+    </div>
+
+    <div id="view"></div>
+  </main>
+</div>
+
+<div id="toasts"></div>
+
+<script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

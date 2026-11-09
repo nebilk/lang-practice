@@ -1,0 +1,20 @@
+{
+  "name": "lang-practice",
+  "version": "1.0.0",
+  "description": "Tek bir yerel uygulamada İngilizce konuşma pratiği, telaffuz testi, metin→ses ve ses stüdyosu.",
+  "main": "playwright.config.js",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "playwright": "^1.49.0"
+  }
+}

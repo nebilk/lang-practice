@@ -1,0 +1,6 @@
+ema-lightning
+sounddevice
+kokoro
+soundfile
+faster-whisper
+av==13.1.0
