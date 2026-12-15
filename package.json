@@ -1,6 +1,6 @@
 {
   "name": "lang-practice",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "Tek bir yerel uygulamada İngilizce konuşma pratiği, telaffuz testi, metin→ses ve ses stüdyosu.",
   "main": "playwright.config.js",
   "directories": {

@@ -4,17 +4,17 @@ import {
 } from "../core.js";
 import { showWordPopup } from "./dialogue.js";
 
-const BATCH = 2; // dialogue blocks per page (each block = 8 lines)
+const FETCH_LIMIT = 50; // fetch all blocks from server at once, then filter client-side
 
 let root = null;
 let state = {
   scenarios: [],
   currentSlug: null,
   blocks: [],   // { cefr, lines: [...] }
-  offset: 0,
   stats: null,
   openKeys: new Set(),
   phrasalVerbs: [],
+  selectedLevels: ["a1"], // multiple CEFR levels can be selected
 };
 
 export function mount(el) {
@@ -28,6 +28,7 @@ export function mount(el) {
 export function show() {
   if (!root) return;
   if (!state.stats) loadStats();
+  renderCEFRBands();
   if (state.currentSlug && state.blocks.length === 0) loadScenarioBatch(state.currentSlug);
 }
 
@@ -59,7 +60,8 @@ function template() {
     <div class="dd-panel-head">
       <button class="btn ghost sm" id="ddBack">${icon("arrow-left")} Geri</button>
       <h2 id="ddScenarioTitle"></h2>
-      <button class="btn ghost" id="ddMore">${icon("plus")} Daha fazla yükle</button>
+      <div class="dd-level-bands" id="ddLevelBands"></div>
+
     </div>
     <div class="dd-blocks" id="ddBlocks"></div>
     <div class="dd-empty" id="ddEmpty" hidden><p>Bu kategoride gösterilecek yeni diyalog yok.</p></div>
@@ -79,13 +81,18 @@ function bind() {
     document.getElementById("ddBands").hidden = false;
     state.currentSlug = null;
     state.blocks = [];
-    state.offset = 0;
     state.openKeys.clear();
     document.getElementById("ddBlocks").innerHTML = "";
   });
 
-  document.getElementById("ddMore").addEventListener("click", async () => {
-    await loadScenarioBatch(state.currentSlug, true);
+  // CEFR level band toggle
+  document.getElementById("ddLevelBands").addEventListener("click", (e) => {
+    const band = e.target.closest(".dd-level-band");
+    if (band) {
+      e.stopPropagation();
+      toggleLevel(band.dataset.level);
+      return;
+    }
   });
 
   document.getElementById("ddBlocks").addEventListener("click", async (e) => {
@@ -196,9 +203,42 @@ function renderBands() {
       document.getElementById("ddScenarioTitle").textContent = state.scenarios.find(
         (c) => c.slug === state.currentSlug
       ).name_tr;
+      renderCEFRBands();
       loadScenarioBatch(state.currentSlug);
     });
   });
+}
+
+const LEVELS = ["a1", "a2", "b1", "b2", "c1", "c2"];
+
+function renderCEFRBands() {
+  const container = document.getElementById("ddLevelBands");
+  container.innerHTML = LEVELS.map((l) => {
+    const active = state.selectedLevels.includes(l);
+    const cls = ["dd-level-band", active ? "active" : ""].filter(Boolean).join(" ");
+    return `
+      <button class="${cls}" data-level="${l}" title="${l.toUpperCase()}" aria-pressed="${active}">
+        ${l.toUpperCase()}
+      </button>
+    `;
+  }).join("");
+}
+
+async function toggleLevel(level) {
+  if (state.selectedLevels.includes(level)) {
+    state.selectedLevels = state.selectedLevels.filter(l => l !== level);
+    if (state.selectedLevels.length === 0) {
+      state.selectedLevels = [level]; // keep at least one selected
+    }
+  } else {
+    state.selectedLevels.push(level);
+  }
+  state.offset = 0;
+  state.blocks = [];
+  state.openKeys.clear();
+  document.getElementById("ddBlocks").innerHTML = "";
+  renderCEFRBands();
+  await loadScenarioBatch(state.currentSlug);
 }
 
 function groupIntoBlocks(lines) {
@@ -216,51 +256,42 @@ function groupIntoBlocks(lines) {
   return blocks;
 }
 
-async function loadScenarioBatch(slug, append = false) {
+function sumRemaining(blocks, offset) {
+  let remaining = 0;
+  for (let i = offset; i < blocks.length; i++) {
+    remaining += blocks[i].lines.length;
+  }
+  return remaining;
+}
+
+async function loadScenarioBatch(slug) {
   const container = document.getElementById("ddBlocks");
   const empty = document.getElementById("ddEmpty");
-  const moreBtn = document.getElementById("ddMore");
 
-  if (!append) {
-    container.innerHTML = `<div class="dd-loading">Yükleniyor…</div>`;
-    empty.hidden = true;
-    state.offset = 0;
-    state.blocks = [];
-    state.openKeys.clear();
-  }
+  container.innerHTML = `<div class="dd-loading">Yükleniyor…</div>`;
+  empty.hidden = true;
+  state.blocks = [];
+  state.openKeys.clear();
 
   try {
-    const data = await api.get(`/api/dialogues/next?scenario=${encodeURIComponent(slug)}&limit=${BATCH}&offset=${state.offset}`);
+    const levelsParam = state.selectedLevels.join(",");
+    const data = await api.get(`/api/dialogues/next?scenario=${encodeURIComponent(slug)}&levels=${encodeURIComponent(levelsParam)}&limit=${FETCH_LIMIT}&offset=0`);
     const group = data[slug];
     if (!group || !group.lines || group.lines.length === 0) {
-      if (!append) { container.innerHTML = ""; empty.hidden = false; }
-      moreBtn.hidden = true;
+      container.innerHTML = "";
+      empty.hidden = false;
       return;
     }
 
-    const newBlocks = Array.isArray(group.blocks)
+    const allBlocks = Array.isArray(group.blocks)
       ? group.blocks
       : groupIntoBlocks(group.lines);
-    state.offset += newBlocks.length;
-    state.blocks = append ? [...state.blocks, ...newBlocks] : newBlocks;
 
-    if (!append) {
-      container.innerHTML = newBlocks.map((b, i) => renderBlock(b, i)).join("");
-    } else {
-      container.insertAdjacentHTML("beforeend", newBlocks.map((b, i) => renderBlock(b, state.blocks.length - newBlocks.length + i)).join(""));
-    }
+    // Filter blocks by selected CEFR levels; all blocks load at once (max 4 per level)
+    const filtered = allBlocks.filter((b) => state.selectedLevels.includes(b.cefr));
+    state.blocks = filtered;
 
-    // Auto-expand newly loaded blocks when "daha fazla yükle"
-    if (append) {
-      newBlocks.forEach((_, i) => {
-        const key = state.blocks.length - newBlocks.length + i;
-        state.openKeys.add(key);
-        const content = document.getElementById("dd-content-" + key);
-        if (content) content.hidden = false;
-      });
-    }
-
-    moreBtn.hidden = group.remaining <= 0;
+    container.innerHTML = filtered.map((b, i) => renderBlock(b, i)).join("");
   } catch (err) {
     toast("Satırlar yüklenemedi: " + err.message, "error");
   }
@@ -270,12 +301,14 @@ function renderBlock(block, idx) {
   const key = idx;
   const isOpen = state.openKeys.has(key);
   const cefrLabel = block.cefr.toUpperCase();
+  const title = block.title_tr || `Diyalog ${block.dialogue_no || ""}`;
   const nKnown = block.lines.filter((l) => l.known).length;
   const nTotal = block.lines.length;
   return `
   <article class="dd-block">
     <div class="dd-block-head" data-key="${key}">
       <span class="dd-cefr chip cefr-${block.cefr}">${cefrLabel}</span>
+      <span class="dd-block-title">${escapeHtml(title)}</span>
       <span class="dd-block-progress">${nKnown}/${nTotal}</span>
       <span class="dd-block-toggle">${isOpen ? icon("chevron-down") : icon("chevron-right")}</span>
     </div>

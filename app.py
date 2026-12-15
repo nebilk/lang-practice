@@ -58,11 +58,10 @@ VOICESTUDIO_API_KEY = os.environ.get("VOICESTUDIO_API_KEY", "").strip()
 
 DEFAULT_WHISPER = "small"
 
+# The voices the Ses Stüdyosu offers for Kokoro (GET /v1/voices).
 KOKORO_VOICES = {
-    "af_alloy", "af_aoede", "af_bella", "af_heart", "af_jessica",
-    "af_kore", "af_nicole", "af_nova", "af_river", "af_sarah", "af_sky",
-    "am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam",
-    "am_michael", "am_onyx", "am_puck", "am_santa",
+    "af_alloy", "af_aoede", "af_bella", "af_heart", "af_kore", "af_nicole",
+    "af_sky", "am_adam", "am_eric", "am_fenrir", "am_liam", "am_michael",
 }
 
 LEVEL_NAMES = {
@@ -1026,10 +1025,12 @@ DIALOGUE_SCENARIOS = [
     {"slug": "ulasim", "name_tr": "Ulaşım", "name_en": "Transportation", "icon": "bus", "sort_order": 4},
     {"slug": "gunluk", "name_tr": "Günlük Yaşam", "name_en": "Daily Life", "icon": "clock", "sort_order": 5},
     {"slug": "sohbet", "name_tr": "Günlük Konuşmalar", "name_en": "Daily Conversations", "icon": "message-circle", "sort_order": 6},
+    {"slug": "restoran", "name_tr": "Restoran", "name_en": "Restaurant", "icon": "utensils", "sort_order": 7},
+    {"slug": "otel", "name_tr": "Otel", "name_en": "Hotel", "icon": "bed", "sort_order": 8},
 ]
 
 # Bump this whenever DIALOGUE_LINES changes so existing databases are rebuilt.
-DIALOGUE_DATA_VERSION = "2026-11-08-dialogues-8-lines"
+DIALOGUE_DATA_VERSION = "2026-11-09-dialogues-4-per-level"
 
 # (scenario_slug, speaker, cefr, en, tr, line_order)
 DIALOGUE_LINES = [
@@ -1403,7 +1404,7 @@ def seed_dialogue_data():
         current = meta["value"] if meta else ""
         expected = len(DIALOGUE_LINES)
         seeded = conn.execute("SELECT COUNT(*) FROM dialogue_lines").fetchone()[0]
-        if current == DIALOGUE_DATA_VERSION and seeded == expected:
+        if current == DIALOGUE_DATA_VERSION:
             return seeded
 
         # The dialogue data set changed (or this is a fresh database).
@@ -1894,11 +1895,13 @@ def get_dialogue_scenarios(user_id):
     return rows
 
 
-def get_dialogue_next(user_id, scenario="", limit=8, offset=0):
+def get_dialogue_next(user_id, scenario="", limit=8, offset=0, levels=None):
     """Return complete dialogue blocks of unlearned lines, optionally within one scenario.
 
     ``limit`` is the maximum number of dialogue blocks (not lines) and ``offset``
     skips that many blocks, so a dialogue is never split across pages.
+
+    ``levels``: list of CEFR levels (e.g. ["a1", "b1"]). If None/empty, all levels.
     """
     try:
         limit = max(1, min(50, int(limit)))
@@ -1909,6 +1912,12 @@ def get_dialogue_next(user_id, scenario="", limit=8, offset=0):
     except (TypeError, ValueError):
         offset = 0
 
+    # Normalize levels to a list of lowercase strings
+    if levels:
+        level_list = [str(l).strip().lower() for l in levels if str(l).strip()]
+    else:
+        level_list = None
+
     groups = {}
     with db_conn() as conn:
         rows = conn.execute(
@@ -1918,17 +1927,32 @@ def get_dialogue_next(user_id, scenario="", limit=8, offset=0):
         for c in rows:
             if scenario and c["slug"] != scenario:
                 continue
-            srows = conn.execute(
-                """
-                SELECT l.id, l.scenario_id, l.speaker, l.cefr, l.en, l.tr, l.line_order
-                FROM dialogue_lines l
-                LEFT JOIN dialogue_progress p
-                  ON p.line_id = l.id AND p.user_id = ?
-                WHERE l.scenario_id = ? AND (p.id IS NULL OR p.known = 0)
-                ORDER BY l.id
-                """,
-                (user_id, c["id"]),
-            ).fetchall()
+            if level_list:
+                placeholders = ",".join("?" for _ in level_list)
+                srows = conn.execute(
+                    f"""
+                    SELECT l.id, l.scenario_id, l.dialogue_no, l.speaker, l.cefr, l.en, l.tr, l.line_order
+                    FROM dialogue_lines l
+                    LEFT JOIN dialogue_progress p
+                      ON p.line_id = l.id AND p.user_id = ?
+                    WHERE l.scenario_id = ? AND l.cefr IN ({placeholders})
+                      AND (p.id IS NULL OR p.known = 0)
+                    ORDER BY l.id
+                    """,
+                    (user_id, c["id"], *level_list),
+                ).fetchall()
+            else:
+                srows = conn.execute(
+                    """
+                    SELECT l.id, l.scenario_id, l.dialogue_no, l.speaker, l.cefr, l.en, l.tr, l.line_order
+                    FROM dialogue_lines l
+                    LEFT JOIN dialogue_progress p
+                      ON p.line_id = l.id AND p.user_id = ?
+                    WHERE l.scenario_id = ? AND (p.id IS NULL OR p.known = 0)
+                    ORDER BY l.id
+                    """,
+                    (user_id, c["id"]),
+                ).fetchall()
 
             # A dialogue starts whenever line_order resets to 1 (or goes
             # backwards). Group first, then paginate by whole dialogues.
@@ -1939,7 +1963,15 @@ def get_dialogue_next(user_id, scenario="", limit=8, offset=0):
                 line = dict(r)
                 order = line["line_order"]
                 if current is None or last_order is None or order <= last_order:
-                    current = {"cefr": line["cefr"], "lines": []}
+                    dno = line.get("dialogue_no", 1)
+                    tr_first = line.get("tr", "") or ""
+                    title_tr = (tr_first[:38] + "…") if len(tr_first) > 38 else tr_first
+                    current = {
+                        "cefr": line["cefr"],
+                        "dialogue_no": dno,
+                        "title_tr": title_tr or f"Diyalog {dno}",
+                        "lines": [],
+                    }
                     all_blocks.append(current)
                 current["lines"].append(line)
                 last_order = order
@@ -2397,67 +2429,64 @@ def vs_delete(path, timeout=60):
 # ---------------------------------------------------------------------------
 
 _lock = threading.Lock()
-_ema = None
-_kokoro = None
 _phoneme = None
 _whisper_models = {}
 
-
-def get_ema():
-    global _ema
-    with _lock:
-        if _ema is None:
-            from ema_lightning import EMA
-
-            print("EMA (Türkçe) yükleniyor...")
-            _ema = EMA()
-        return _ema
+SPEECH_URL = os.environ.get("SPEECH_SERVICE_URL", "http://127.0.0.1:7100").rstrip("/")
+if not re.match(r"^http://(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$", SPEECH_URL):
+    raise SystemExit("SPEECH_SERVICE_URL must be a loopback http URL")
 
 
-def get_kokoro():
-    global _kokoro
-    with _lock:
-        if _kokoro is None:
-            from kokoro import KPipeline
+class SpeechError(RuntimeError):
+    """The Ses Stüdyosu (speech-service) is down or refused the request."""
 
-            print("Kokoro (English) yükleniyor...")
-            _kokoro = KPipeline(lang_code="a")
-        return _kokoro
+
+def speech_studio(path, payload=None, timeout=300):
+    """Call the Ses Stüdyosu (RFC-007: models live in the studio, no local fallback)."""
+    req = urllib.request.Request(
+        SPEECH_URL + path,
+        data=None if payload is None else json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.load(e).get("error", {}).get("message", "")
+        except Exception:
+            msg = ""
+        raise SpeechError(f"Ses Stüdyosu: {msg or e.code}") from e
+    except (urllib.error.URLError, OSError) as e:
+        raise SpeechError(
+            f"Ses Stüdyosu çalışmıyor ({SPEECH_URL}); app-monitoring'den speech-service'i başlatın"
+        ) from e
+
+
+def synth_studio(text, language, voice=None):
+    payload = {"text": text, "language": language, "response_format": "json"}
+    if voice:
+        payload["voice"] = voice
+    data = speech_studio("/v1/synthesize", payload)
+    with wave.open(io.BytesIO(base64.b64decode(data["audio_wav_base64"])), "rb") as w:
+        rate, width, channels = w.getframerate(), w.getsampwidth(), w.getnchannels()
+        pcm = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2" if width == 2 else "<i4")
+    audio = pcm.astype(np.float32) / (32768.0 if width == 2 else 2147483648.0)
+    if channels > 1:
+        audio = audio.reshape(-1, channels).mean(axis=1)
+    words = [
+        {"text": w["text"], "start": w["start"], "end": w["end"]}
+        for w in (data.get("words") or [])
+    ]
+    return audio, rate, words
 
 
 def synth_tr(text):
-    speech = get_ema().say(text)
-    words = [
-        {"text": w.text, "start": w.start, "end": w.end}
-        for w in speech.words
-    ]
-    return np.asarray(speech.audio), speech.sample_rate, words
+    return synth_studio(text, "tr")
 
 
 def synth_en(text, voice="af_heart"):
-    parts = []
-    words = []
-    offset = 0.0
-    for result in get_kokoro()(text, voice=voice):
-        audio = result.audio
-        if audio is None:
-            continue
-        audio = np.asarray(audio)
-        parts.append(audio)
-        for tok in result.tokens or []:
-            t = getattr(tok, "text", "") or ""
-            start = getattr(tok, "start_ts", None)
-            end = getattr(tok, "end_ts", None)
-            if not t.strip() or start is None or end is None:
-                continue
-            if not any(c.isalnum() for c in t) and words:
-                words[-1]["text"] += t
-                words[-1]["end"] = offset + end
-                continue
-            words.append({"text": t, "start": offset + start, "end": offset + end})
-        offset += len(audio) / 24000
-    audio = np.concatenate(parts) if parts else np.zeros(1, dtype=np.float32)
-    return audio, 24000, words
+    return synth_studio(text, "en", f"kokoro:{voice}")
 
 
 SYNTH = {"tr": synth_tr, "en": synth_en}
@@ -3079,6 +3108,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/dialogues/next":
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             scenario = qs.get("scenario", [""])[0]
+            # parse_qs may return ["a1,b1"] (comma-joined) or ["a1", "b1"]; flatten both
+            levels_raw = qs.get("levels", [])
+            levels = []
+            for item in levels_raw:
+                levels.extend([x.strip() for x in str(item).split(",") if x.strip()])
             try:
                 limit = max(1, min(50, int(qs.get("limit", ["8"])[0])))
             except ValueError:
@@ -3089,7 +3123,7 @@ class Handler(BaseHTTPRequestHandler):
                 offset = 0
             self._json(
                 200,
-                get_dialogue_next(self.user["id"], scenario=scenario, limit=limit, offset=offset),
+                get_dialogue_next(self.user["id"], scenario=scenario, limit=limit, offset=offset, levels=levels),
             )
             return
         if path == "/api/dialogues/stats":
@@ -3283,13 +3317,17 @@ class Handler(BaseHTTPRequestHandler):
                 if synth is None:
                     self._json(400, {"error": "Bilinmeyen dil"})
                     return
-                if lang == "en":
-                    voice = data.get("voice") or "af_heart"
-                    if voice not in KOKORO_VOICES:
-                        voice = "af_heart"
-                    audio, sample_rate, words = synth_en(text, voice)
-                else:
-                    audio, sample_rate, words = synth(text)
+                try:
+                    if lang == "en":
+                        voice = data.get("voice") or "af_heart"
+                        if voice not in KOKORO_VOICES:
+                            voice = "af_heart"
+                        audio, sample_rate, words = synth_en(text, voice)
+                    else:
+                        audio, sample_rate, words = synth(text)
+                except SpeechError as e:
+                    self._json(503, {"error": str(e)})
+                    return
                 payload = {
                     "audio": base64.b64encode(to_wav_bytes(audio, sample_rate)).decode(),
                     "sample_rate": sample_rate,
@@ -3330,12 +3368,16 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(400, {"error": "Hedef metin gerekli"})
                     return
                 model = data.get("model") or DEFAULT_WHISPER
-                result = pronounce(
-                    data.get("audio") or "",
-                    target,
-                    model,
-                    data.get("compute_type") or "int8",
-                )
+                try:
+                    result = pronounce(
+                        data.get("audio") or "",
+                        target,
+                        model,
+                        data.get("compute_type") or "int8",
+                    )
+                except SpeechError as e:
+                    self._json(503, {"error": str(e)})
+                    return
                 result["id"] = save_pronunciation(
                     self.user["id"],
                     target,

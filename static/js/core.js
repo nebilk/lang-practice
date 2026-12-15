@@ -66,20 +66,17 @@ export const PERSONAS = [
 
 export const VOICE_NAMES = {
   af_alloy: "Emma", af_aoede: "Olivia", af_bella: "Sophia", af_heart: "Isabella",
-  af_jessica: "Mia", af_kore: "Amelia", af_nicole: "Charlotte", af_nova: "Ava",
-  af_river: "Grace", af_sarah: "Lily", af_sky: "Elena",
-  am_adam: "Oliver", am_echo: "Liam", am_eric: "William", am_fenrir: "James",
-  am_liam: "Henry", am_michael: "Jack", am_onyx: "Leo", am_puck: "Thomas",
-  am_santa: "Samuel",
+  af_kore: "Amelia", af_nicole: "Charlotte", af_sky: "Elena",
+  am_adam: "Oliver", am_eric: "William", am_fenrir: "James",
+  am_liam: "Henry", am_michael: "Jack",
 };
 
 export const FEMALE_VOICES = [
-  "af_alloy", "af_aoede", "af_bella", "af_heart", "af_jessica", "af_kore",
-  "af_nicole", "af_nova", "af_river", "af_sarah", "af_sky",
+  "af_alloy", "af_aoede", "af_bella", "af_heart", "af_kore",
+  "af_nicole", "af_sky",
 ];
 export const MALE_VOICES = [
-  "am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam", "am_michael",
-  "am_onyx", "am_puck", "am_santa",
+  "am_adam", "am_eric", "am_fenrir", "am_liam", "am_michael",
 ];
 
 export const LEVELS = [
