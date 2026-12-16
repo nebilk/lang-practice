@@ -20,7 +20,8 @@ Geçmiş ve istatistikler `data/lang-practice.db` (SQLite) içinde kullanıcı b
 ## Gereksinimler
 
 - macOS (Apple Silicon önerilir) ve Python 3.10+
-- [Ollama](https://ollama.com) + `llama3.2:3b` modeli (`ollama pull llama3.2:3b`)
+- Hikaye Stüdyosu (story-service, `:7300`, `STORY_SERVICE_URL`) — sohbet buradan gelir; Ollama modelini stüdyo yönetir
+- Ses Stüdyosu (speech-service, `:7100`) — seslendirme
 - VoiceStudio (yalnızca Ses Stüdyosu için, `:3900`)
 - İlk çalıştırmada modeller indirilir (faster-whisper, wav2vec2); Kokoro/EMA artık Ses Stüdyosu'nda.
 

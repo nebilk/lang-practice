@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.2.1] - 2026-12-16
+### Iyilestirme
+- Sohbet (/chat) artik Ollama'ya dogrudan degil, Hikaye Stüdyosu'na (story-service, `dialogue_chat`) gider; makine capindaki agir is kilidi korunur. Stüdyo kapaliysa acik bir 502 mesaji verir.
+- Sol paneldeki baglanti gostergesi "Ollama" yerine "Hikaye" (Story Service) durumunu gosterir.
+
 ## [1.2.0] - 2026-12-16
 ### Iyilestirme
 - Metin→Ses ve telaffuz referans sesi artik Ses Stüdyosu'ndan (speech-service) geliyor; uygulama icinde Kokoro/EMA yuklenmiyor. Stüdyo kapaliysa /speak ve /pronounce acik bir 503 hatasi verir.

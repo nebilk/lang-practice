@@ -99,11 +99,11 @@ async function refreshHealth() {
   };
   try {
     const health = await api.get("/api/health");
-    setDot("dotOllama", "ollamaState", health.ollama);
+    setDot("dotStory", "storyState", health.story);
     setDot("dotVS", "vsState", health.voicestudio);
     window.dispatchEvent(new CustomEvent("lingua:health", { detail: health }));
   } catch (_) {
-    setDot("dotOllama", "ollamaState", false);
+    setDot("dotStory", "storyState", false);
     setDot("dotVS", "vsState", false);
   }
 }

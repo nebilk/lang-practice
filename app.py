@@ -47,8 +47,15 @@ SESSION_DAYS = int(os.environ.get("SESSION_DAYS", "30"))
 PBKDF2_ROUNDS = 120_000
 USERNAME_RE = re.compile(r"^[A-Za-z0-9._-]{3,24}$")
 
-OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434/api/chat")
-OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "llama3.2:3b")
+STORY_URL = os.environ.get("STORY_SERVICE_URL", "http://127.0.0.1:7300").rstrip("/")
+if not STORY_URL.startswith("http://127.0.0.1") and not STORY_URL.startswith("http://localhost"):
+    raise SystemExit("STORY_SERVICE_URL must be a loopback http URL")
+
+
+class StoryError(RuntimeError):
+    """Hikaye Stüdyosu (story-service) is not running or answered with an error."""
+
+
 PHONEME_MODEL = os.environ.get(
     "PHONEME_MODEL", "facebook/wav2vec2-lv-60-espeak-cv-ft"
 )
@@ -2681,16 +2688,35 @@ def pronounce(audio_b64, target, size, compute_type):
     }
 
 
+CHAT_SCHEMA = {
+    "type": "object",
+    "properties": {"reply": {"type": "string"}},
+    "required": ["reply"],
+}
+
+
 def chat(messages):
+    """The next assistant message, from Hikaye Stüdyosu (story-service, `dialogue_chat`)."""
     body = json.dumps(
-        {"model": OLLAMA_MODEL, "messages": messages, "stream": False}
+        {"inputs": {"messages": messages}, "schema": CHAT_SCHEMA, "strict": True,
+         "client": "lang-practice"}
     ).encode()
     req = urllib.request.Request(
-        OLLAMA_URL, data=body, headers={"Content-Type": "application/json"}
+        f"{STORY_URL}/v1/tasks/dialogue_chat", data=body,
+        headers={"Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(req, timeout=300) as r:
-        data = json.load(r)
-    return data.get("message", {}).get("content", "").strip()
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            data = json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            detail = json.load(e)["error"]["message"]
+        except Exception:
+            detail = f"HTTP {e.code}"
+        raise StoryError(detail) from e
+    except (urllib.error.URLError, OSError) as e:
+        raise StoryError(f"{STORY_URL} yanit vermiyor ({e})") from e
+    return str((data.get("result") or {}).get("reply", "")).strip()
 
 
 def to_wav_bytes(audio, sample_rate):
@@ -2862,9 +2888,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json(
                 200,
                 {
-                    "ollama": port_open(11434),
+                    "story": port_open(7300),
+                    "speech": port_open(7100),
                     "voicestudio": port_open(3900),
-                    "model": OLLAMA_MODEL,
                 },
             )
             return
@@ -3354,8 +3380,8 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(
                         502,
                         {
-                            "error": "Ollama'ya ulaşılamadı. `ollama serve` çalışıyor mu? "
-                            f"({e})"
+                            "error": "Hikaye Stüdyosu'na ulaşılamadı. app-monitoring menüsünden "
+                            f"Story Service'i başlat ({e})"
                         },
                     )
                     return
